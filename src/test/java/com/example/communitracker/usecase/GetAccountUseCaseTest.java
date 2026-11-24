@@ -1,5 +1,6 @@
 package com.example.communitracker.usecase;
 
+import com.example.communitracker.core.Requester;
 import com.example.communitracker.core.Result;
 import com.example.communitracker.domain.Account;
 import com.example.communitracker.interfaces.AccountQueries;
@@ -49,5 +50,42 @@ class GetAccountUseCaseTest {
         var failureResult = (Result.Failure<Account>) result;
         assertEquals("Conta não encontrada.", failureResult.errorMessage());
     }
-}
 
+    @Test
+    void shouldAllowOwnerToReadOwnAccount() {
+        when(accountQueries.getAccount(1L)).thenReturn(Optional.of(new Account(1L, "Maria", BigDecimal.TEN)));
+
+        Result<Account> result = getAccountUseCase.execute(1L, new Requester("Maria", false));
+
+        assertInstanceOf(Result.Success.class, result);
+    }
+
+    @Test
+    void shouldForbidReadingAccountOfSomeoneElse() {
+        when(accountQueries.getAccount(1L)).thenReturn(Optional.of(new Account(1L, "Maria", BigDecimal.TEN)));
+
+        Result<Account> result = getAccountUseCase.execute(1L, new Requester("Joao", false));
+
+        var failure = assertInstanceOf(Result.Failure.class, result);
+        assertEquals(Result.Kind.FORBIDDEN, failure.kind());
+    }
+
+    @Test
+    void shouldAllowPrivilegedRequesterToReadAnyAccount() {
+        when(accountQueries.getAccount(1L)).thenReturn(Optional.of(new Account(1L, "Maria", BigDecimal.TEN)));
+
+        Result<Account> result = getAccountUseCase.execute(1L, new Requester("gerente", true));
+
+        assertInstanceOf(Result.Success.class, result);
+    }
+
+    @Test
+    void shouldKeepNotFoundWhenAccountDoesNotExistForRequester() {
+        when(accountQueries.getAccount(9L)).thenReturn(Optional.empty());
+
+        Result<Account> result = getAccountUseCase.execute(9L, new Requester("Joao", false));
+
+        var failure = assertInstanceOf(Result.Failure.class, result);
+        assertEquals(Result.Kind.DEFAULT, failure.kind());
+    }
+}
