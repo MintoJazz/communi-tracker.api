@@ -17,7 +17,8 @@ Nesta etapa, a aplicação foi estruturada seguindo os princípios de **Clean Ar
   - **Result Pattern:** Com Sealed Interfaces para previsibilidade no retorno dos casos de uso, eliminando exceções como fluxo de controle.
   - **Records:** Entidades e DTOs modelados como Records para garantir imutabilidade.
   - **Resource-Oriented Controllers (Segregação por Rota):** Separação estrita de cada controlador pela sua string de rota REST única (`AccountsController` para `/accounts`, `AccountDetailController` para `/accounts/{id}` e `SolidarityCreditController` para `/credit/solidarity`).
-- **Banco de Dados:** Atualmente utilizando DataStores compartilhados em memória (`AccountDataStore`, `CreditRequestDataStore`) com implementações mock/em memória. A persistência real com PostgreSQL será implementada nas próximas etapas.
+- **Banco de Dados:** PostgreSQL + Flyway para o crédito solidário (`CreditRequestJpaAdapter`, ver `docs/analise/adr-0005-postgresql.md`). O perfil `memory` volta ao adaptador em memória (`CreditRequestRepositoryImpl`). Contas ainda usam o DataStore em memória.
+- **Segurança (prova de conceito):** API como OAuth 2.0 Resource Server validando JWT (HS256); regra de propriedade da conta no caso de uso.
 
 ## 🚀 Como Executar o Projeto
 
@@ -33,10 +34,20 @@ O projeto utiliza o **Gradle Wrapper (`gradlew`)**, portanto, você não precisa
 2. Mude para a branch da entrega:
 
    ```bash
-   git checkout feature/aula-05-arquitetura-hexagonal
+   git checkout entrega/05-evolucao
    ```
 
-3. Execute a aplicação via Gradle Wrapper:
+3. Suba o PostgreSQL (Docker) e defina as variáveis de ambiente (a porta do host é configurável via `DB_PORT` se a 5432 estiver ocupada):
+
+   ```bash
+   docker compose up -d                      # ou: DB_PORT=5433 docker compose up -d
+   export JWT_SECRET='um-segredo-com-pelo-menos-32-caracteres'
+   export DB_URL=jdbc:postgresql://localhost:5432/communitracker   # ajuste a porta se usou DB_PORT
+   ```
+
+   Para rodar sem banco, use `SPRING_PROFILES_ACTIVE=memory`. Para emitir tokens de demonstração, inclua o perfil `dev` (`SPRING_PROFILES_ACTIVE=dev` ou `memory,dev`).
+
+4. Execute a aplicação via Gradle Wrapper:
    - **No Linux/Mac:**
 
      ```bash
@@ -78,6 +89,20 @@ Os testes cobrem:
 - **Repositórios e DataStores:** Integridade de consultas, persistência e autoincremento (`AccountQueriesMockTest`, `AccountRepositoryMockTest`, `CreditRequestRepositoryImplTest`).
 
 Ao final da execução, todos os testes devem passar com `BUILD SUCCESSFUL`. Os relatórios ficam salvos no diretório `build/reports/tests/test/index.html`.
+
+## 🔐 Segurança (JWT)
+
+Exceto `/health`, as rotas exigem `Authorization: Bearer <token>`. `GET /accounts` exige perfil `MANAGER` ou `ADMIN`; `GET /accounts/{id}` só o titular (claim `sub` igual ao `owner`) ou gerente/admin (senão 403). No perfil `dev`:
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:8080/dev/token -H 'Content-Type: application/json' \
+  -d '{"subject":"Fundo Solidário Principal","roles":[]}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["access_token"])')
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/accounts/1    # 200
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/accounts/2    # 403 (conta de terceiro)
+curl http://localhost:8080/accounts/1                                      # 401 (sem token)
+```
+
+> Nos exemplos de endpoints abaixo, acrescente o cabeçalho `-H "Authorization: Bearer $TOKEN"` (exceto em `/health`). Em banco novo, o primeiro crédito criado recebe `id` 1 (não há carga inicial); no perfil `memory` há um registro pré-carregado.
 
 ## 📍 Endpoints Disponíveis
 
