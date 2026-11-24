@@ -7,7 +7,9 @@ import com.example.communitracker.domain.SolidarityEnterprise;
 import com.example.communitracker.interfaces.CreateSolidarityCreditApplication;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.example.communitracker.security.SecurityConfig;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -18,10 +20,12 @@ import java.time.LocalDateTime;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(SolidarityCreditController.class)
+@Import(SecurityConfig.class)
 class SolidarityCreditControllerTest {
 
     @Autowired
@@ -52,6 +56,7 @@ class SolidarityCreditControllerTest {
         when(createSolidarityCreditApplication.execute(any())).thenReturn(new Result.Success<>(creditRequest));
 
         mockMvc.perform(post("/credit/solidarity")
+                        .with(jwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                         {
@@ -83,6 +88,7 @@ class SolidarityCreditControllerTest {
                 .thenReturn(new Result.Failure<>("O valor mínimo para solicitação de crédito solidário é R$ 100,00."));
 
         mockMvc.perform(post("/credit/solidarity")
+                        .with(jwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                         {

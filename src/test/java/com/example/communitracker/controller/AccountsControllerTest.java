@@ -6,7 +6,10 @@ import com.example.communitracker.usecase.CreateAccountUseCase;
 import com.example.communitracker.usecase.ListAccountsUseCase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.example.communitracker.security.SecurityConfig;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -18,11 +21,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(AccountsController.class)
+@Import(SecurityConfig.class)
 class AccountsControllerTest {
 
     @Autowired
@@ -39,7 +44,7 @@ class AccountsControllerTest {
         var account = new Account(1L, "Minto", BigDecimal.valueOf(100));
         when(listAccountsUseCase.execute()).thenReturn(new Result.Success<>(List.of(account)));
 
-        mockMvc.perform(get("/accounts"))
+        mockMvc.perform(get("/accounts").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_MANAGER"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(1))
                 .andExpect(jsonPath("$[0].owner").value("Minto"))
@@ -50,7 +55,7 @@ class AccountsControllerTest {
     void shouldReturnBadRequestWhenListAccountsFails() throws Exception {
         when(listAccountsUseCase.execute()).thenReturn(new Result.Failure<>("Erro ao consultar o banco de dados comunitário."));
 
-        mockMvc.perform(get("/accounts"))
+        mockMvc.perform(get("/accounts").with(jwt().authorities(new SimpleGrantedAuthority("ROLE_MANAGER"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("Erro ao consultar o banco de dados comunitário."));
     }
@@ -62,6 +67,7 @@ class AccountsControllerTest {
                 .thenReturn(new Result.Success<>(account));
 
         mockMvc.perform(post("/accounts")
+                        .with(jwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                         {
@@ -81,6 +87,7 @@ class AccountsControllerTest {
                 .thenReturn(new Result.Failure<>("O nome do titular é obrigatório."));
 
         mockMvc.perform(post("/accounts")
+                        .with(jwt())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                         {
