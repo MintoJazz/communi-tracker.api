@@ -3,6 +3,7 @@ package com.example.communitracker.repository;
 import com.example.communitracker.domain.CreditRequest;
 import com.example.communitracker.domain.CreditRequestStatus;
 import com.example.communitracker.domain.SolidarityEnterprise;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -11,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Component
+@Profile("memory")
 public class CreditRequestDataStore {
     // Fonte de dados única e compartilhada na memória
     public final List<CreditRequest> creditRequests = new ArrayList<>(List.of(
