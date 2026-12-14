@@ -1,0 +1,89 @@
+# ============================================================
+# 03 - Contas: listar, buscar, criar e validar
+# Demonstra: fluxo Controller -> Use Case -> Repositório, Result Pattern (201/400/404)
+# Pré-requisito: API com perfil "dev" (para emitir tokens). Ver README.md.
+# Observação: as contas ainda usam adaptador em memória; reiniciar a API volta
+#             ao estado inicial (contas 1 e 2).
+# Execute primeiro o pedido 1.1 (token do gerente).
+# ============================================================
+
+@baseUrl = http://localhost:8080
+
+### 1.1 Token de gerente
+# @name tokenGerente
+POST {{baseUrl}}/dev/token
+Content-Type: application/json
+
+{
+  "subject": "gerente.maria",
+  "roles": ["MANAGER"]
+}
+
+### 2.1 Listar contas (gerente)
+# Esperado: 200 com as contas 1 e 2
+GET {{baseUrl}}/accounts
+Authorization: Bearer {{tokenGerente.response.body.access_token}}
+
+### 2.2 Buscar conta 1 (gerente)
+# Esperado: 200 {"id":1,"owner":"Fundo Solidário Principal","balance":15000.00}
+GET {{baseUrl}}/accounts/1
+Authorization: Bearer {{tokenGerente.response.body.access_token}}
+
+### 2.3 Buscar conta inexistente
+# Esperado: 404 {"error":"Conta não encontrada."}
+GET {{baseUrl}}/accounts/999
+Authorization: Bearer {{tokenGerente.response.body.access_token}}
+
+### 3.1 Criar conta
+# Esperado: 201 com id 3 (em API recém-iniciada), owner e balance 1200.00
+# @name criarConta
+POST {{baseUrl}}/accounts
+Content-Type: application/json
+Authorization: Bearer {{tokenGerente.response.body.access_token}}
+
+{
+  "owner": "Coletivo de Artesãs",
+  "initialBalance": 1200.00
+}
+
+### 3.2 Criar conta sem titular
+# Esperado: 400 {"error":"O nome do titular é obrigatório."}
+POST {{baseUrl}}/accounts
+Content-Type: application/json
+Authorization: Bearer {{tokenGerente.response.body.access_token}}
+
+{
+  "owner": "",
+  "initialBalance": 100.00
+}
+
+### 3.3 Criar conta com saldo negativo
+# Esperado: 400 {"error":"O saldo inicial não pode ser negativo."}
+POST {{baseUrl}}/accounts
+Content-Type: application/json
+Authorization: Bearer {{tokenGerente.response.body.access_token}}
+
+{
+  "owner": "Coletivo de Artesãs",
+  "initialBalance": -1.00
+}
+
+# ------------------------------------------------------------
+# A conta nova obedece à regra de propriedade
+# (execute o pedido 3.1 antes)
+# ------------------------------------------------------------
+
+### 4.1 Token do titular da conta criada em 3.1
+# @name tokenArtesas
+POST {{baseUrl}}/dev/token
+Content-Type: application/json
+
+{
+  "subject": "Coletivo de Artesãs",
+  "roles": []
+}
+
+### 4.2 Titular consulta a conta recém-criada
+# Esperado: 200 (o sub do token é igual ao owner da conta)
+GET {{baseUrl}}/accounts/{{criarConta.response.body.id}}
+Authorization: Bearer {{tokenArtesas.response.body.access_token}}

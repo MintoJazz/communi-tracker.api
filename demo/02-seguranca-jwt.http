@@ -1,0 +1,101 @@
+# ============================================================
+# 02 - Segurança: JWT e regra de propriedade da conta (Cenário 3)
+# Demonstra: autenticação na borda (401) e autorização no caso de uso (403)
+# Pré-requisito: API rodando com o perfil "dev" (POST /dev/token só existe nele).
+#   Perfil dev + PostgreSQL:  SPRING_PROFILES_ACTIVE=dev
+#   Perfil dev sem banco:     SPRING_PROFILES_ACTIVE=memory,dev
+# Execute primeiro os três pedidos "1.x" (emitem os tokens) e depois os demais.
+# Contas de exemplo (carga em memória): id 1 = "Fundo Solidário Principal",
+#                                       id 2 = "Empreendimento Local".
+# ============================================================
+
+@baseUrl = http://localhost:8080
+
+### 1.1 Emitir token do titular da conta 1 (cliente, sem perfil especial)
+# Esperado: 200 com access_token, token_type Bearer, expires_in 900 (15 min)
+# @name tokenDono1
+POST {{baseUrl}}/dev/token
+Content-Type: application/json
+
+{
+  "subject": "Fundo Solidário Principal",
+  "roles": []
+}
+
+### 1.2 Emitir token do titular da conta 2
+# @name tokenDono2
+POST {{baseUrl}}/dev/token
+Content-Type: application/json
+
+{
+  "subject": "Empreendimento Local",
+  "roles": []
+}
+
+### 1.3 Emitir token de gerente (perfil MANAGER)
+# @name tokenGerente
+POST {{baseUrl}}/dev/token
+Content-Type: application/json
+
+{
+  "subject": "gerente.maria",
+  "roles": ["MANAGER"]
+}
+
+# ------------------------------------------------------------
+# Autenticação: quem é você? (tratada na borda, SecurityConfig)
+# ------------------------------------------------------------
+
+### 2.1 Sem token
+# Esperado: 401
+GET {{baseUrl}}/accounts/1
+
+### 2.2 Token adulterado (assinatura inválida)
+# Esperado: 401 (a API valida a assinatura HS256 em cada requisição)
+GET {{baseUrl}}/accounts/1
+Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJGdW5kbyBTb2xpZGFyaW8gUHJpbmNpcGFsIn0.assinatura-invalida
+
+# ------------------------------------------------------------
+# Autorização: o que você pode fazer? (decidida no caso de uso)
+# ------------------------------------------------------------
+
+### 3.1 Titular acessa a PRÓPRIA conta
+# Esperado: 200 {"id":1,"owner":"Fundo Solidário Principal","balance":15000.00}
+GET {{baseUrl}}/accounts/1
+Authorization: Bearer {{tokenDono1.response.body.access_token}}
+
+### 3.2 Titular da conta 1 tenta ver a conta 2 (de terceiro)  <-- CENÁRIO 3
+# Esperado: 403 {"error":"Acesso negado à conta solicitada."}
+GET {{baseUrl}}/accounts/2
+Authorization: Bearer {{tokenDono1.response.body.access_token}}
+
+### 3.3 Titular da conta 2 acessa a conta 2
+# Esperado: 200 (a regra é "sub do token = titular", não "conta 1 é especial")
+GET {{baseUrl}}/accounts/2
+Authorization: Bearer {{tokenDono2.response.body.access_token}}
+
+### 3.4 Gerente acessa a conta 2 (perfil privilegiado)
+# Esperado: 200
+GET {{baseUrl}}/accounts/2
+Authorization: Bearer {{tokenGerente.response.body.access_token}}
+
+### 3.5 Cliente tenta LISTAR todas as contas
+# Esperado: 403 (a rota GET /accounts exige MANAGER ou ADMIN)
+GET {{baseUrl}}/accounts
+Authorization: Bearer {{tokenDono1.response.body.access_token}}
+
+### 3.6 Gerente lista todas as contas
+# Esperado: 200 com as contas 1 e 2
+GET {{baseUrl}}/accounts
+Authorization: Bearer {{tokenGerente.response.body.access_token}}
+
+# ------------------------------------------------------------
+# Trade-off (citado no relatório): vazamento de existência
+# ------------------------------------------------------------
+
+### 4.1 Conta inexistente
+# Esperado: 404 {"error":"Conta não encontrada."}
+# Compare com 3.2: 404 = não existe; 403 = existe e é de outra pessoa.
+# Quem tem token válido consegue descobrir quais IDs existem.
+GET {{baseUrl}}/accounts/999
+Authorization: Bearer {{tokenDono1.response.body.access_token}}

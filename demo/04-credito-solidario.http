@@ -1,0 +1,168 @@
+# ============================================================
+# 04 - Crédito solidário (a funcionalidade da arquitetura hexagonal)
+# Demonstra: regras de negócio no caso de uso (juros 0%, valor 100-10.000,
+#            prazo 1-24 meses), status inicial UNDER_ANALYSIS e persistência
+#            pela porta CreditRequestRepository (PostgreSQL ou memória).
+# Pré-requisito: API com perfil "dev". Ver README.md.
+# Execute primeiro o pedido 1.1 (token).
+# Para ver o registro gravado no banco: ver README.md (seção PostgreSQL).
+# ============================================================
+
+@baseUrl = http://localhost:8080
+
+### 1.1 Token de cliente
+# @name tokenCliente
+POST {{baseUrl}}/dev/token
+Content-Type: application/json
+
+{
+  "subject": "Coletivo Costura Solidária",
+  "roles": []
+}
+
+### 2.1 Solicitação válida
+# Esperado: 201 com id, interestRate 0, status "UNDER_ANALYSIS" e requestedAt preenchido
+POST {{baseUrl}}/credit/solidarity
+Content-Type: application/json
+Authorization: Bearer {{tokenCliente.response.body.access_token}}
+
+{
+  "enterpriseName": "Coletivo Costura Solidária",
+  "document": "12.345.678/0001-90",
+  "communityLocation": "Bairro Periférico Sul",
+  "segment": "Confecção Têxtil Comunitária",
+  "requestedAmount": 3500.00,
+  "installmentMonths": 12,
+  "purpose": "Aquisição de maquinário de costura reta industrial"
+}
+
+### 2.2 Tentativa de impor juros pelo cliente
+# O contrato da requisição não tem campo de juros: ele é fixado pelo caso de uso.
+# Esperado: 201 com interestRate 0 (o campo extra "interestRate" é ignorado)
+POST {{baseUrl}}/credit/solidarity
+Content-Type: application/json
+Authorization: Bearer {{tokenCliente.response.body.access_token}}
+
+{
+  "enterpriseName": "Coletivo Costura Solidária",
+  "document": "12.345.678/0001-90",
+  "communityLocation": "Bairro Periférico Sul",
+  "segment": "Confecção Têxtil Comunitária",
+  "requestedAmount": 2000.00,
+  "installmentMonths": 6,
+  "interestRate": 5.0,
+  "purpose": "Compra de tecidos"
+}
+
+# ------------------------------------------------------------
+# Validações do caso de uso (todas retornam 400 {"error": "..."})
+# ------------------------------------------------------------
+
+### 3.1 Valor abaixo do mínimo
+# Esperado: 400 "O valor mínimo para solicitação de crédito solidário é R$ 100,00."
+POST {{baseUrl}}/credit/solidarity
+Content-Type: application/json
+Authorization: Bearer {{tokenCliente.response.body.access_token}}
+
+{
+  "enterpriseName": "Coletivo Costura Solidária",
+  "document": "12.345.678/0001-90",
+  "communityLocation": "Bairro Periférico Sul",
+  "segment": "Confecção Têxtil Comunitária",
+  "requestedAmount": 99.99,
+  "installmentMonths": 12,
+  "purpose": "Teste de limite inferior"
+}
+
+### 3.2 Valor acima do máximo
+# Esperado: 400 "O valor máximo para crédito solidário sem aval ampliado é R$ 10.000,00."
+POST {{baseUrl}}/credit/solidarity
+Content-Type: application/json
+Authorization: Bearer {{tokenCliente.response.body.access_token}}
+
+{
+  "enterpriseName": "Coletivo Costura Solidária",
+  "document": "12.345.678/0001-90",
+  "communityLocation": "Bairro Periférico Sul",
+  "segment": "Confecção Têxtil Comunitária",
+  "requestedAmount": 10000.01,
+  "installmentMonths": 12,
+  "purpose": "Teste de limite superior"
+}
+
+### 3.3 Prazo acima de 24 meses
+# Esperado: 400 "O prazo de parcelamento deve ser entre 1 e 24 meses."
+POST {{baseUrl}}/credit/solidarity
+Content-Type: application/json
+Authorization: Bearer {{tokenCliente.response.body.access_token}}
+
+{
+  "enterpriseName": "Coletivo Costura Solidária",
+  "document": "12.345.678/0001-90",
+  "communityLocation": "Bairro Periférico Sul",
+  "segment": "Confecção Têxtil Comunitária",
+  "requestedAmount": 3500.00,
+  "installmentMonths": 25,
+  "purpose": "Teste de prazo"
+}
+
+### 3.4 Prazo zero
+# Esperado: 400 "O prazo de parcelamento deve ser entre 1 e 24 meses."
+POST {{baseUrl}}/credit/solidarity
+Content-Type: application/json
+Authorization: Bearer {{tokenCliente.response.body.access_token}}
+
+{
+  "enterpriseName": "Coletivo Costura Solidária",
+  "document": "12.345.678/0001-90",
+  "communityLocation": "Bairro Periférico Sul",
+  "segment": "Confecção Têxtil Comunitária",
+  "requestedAmount": 3500.00,
+  "installmentMonths": 0,
+  "purpose": "Teste de prazo"
+}
+
+### 3.5 Documento do empreendimento ausente
+# Esperado: 400 "O documento ou registro comunitário do empreendimento é obrigatório."
+POST {{baseUrl}}/credit/solidarity
+Content-Type: application/json
+Authorization: Bearer {{tokenCliente.response.body.access_token}}
+
+{
+  "enterpriseName": "Coletivo Costura Solidária",
+  "communityLocation": "Bairro Periférico Sul",
+  "segment": "Confecção Têxtil Comunitária",
+  "requestedAmount": 3500.00,
+  "installmentMonths": 12,
+  "purpose": "Teste de campo obrigatório"
+}
+
+### 3.6 Finalidade ausente
+# Esperado: 400 "A finalidade produtiva do crédito é obrigatória."
+POST {{baseUrl}}/credit/solidarity
+Content-Type: application/json
+Authorization: Bearer {{tokenCliente.response.body.access_token}}
+
+{
+  "enterpriseName": "Coletivo Costura Solidária",
+  "document": "12.345.678/0001-90",
+  "communityLocation": "Bairro Periférico Sul",
+  "segment": "Confecção Têxtil Comunitária",
+  "requestedAmount": 3500.00,
+  "installmentMonths": 12
+}
+
+### 3.7 Valor ausente
+# Esperado: 400 "O valor solicitado é obrigatório."
+POST {{baseUrl}}/credit/solidarity
+Content-Type: application/json
+Authorization: Bearer {{tokenCliente.response.body.access_token}}
+
+{
+  "enterpriseName": "Coletivo Costura Solidária",
+  "document": "12.345.678/0001-90",
+  "communityLocation": "Bairro Periférico Sul",
+  "segment": "Confecção Têxtil Comunitária",
+  "installmentMonths": 12,
+  "purpose": "Teste de campo obrigatório"
+}
